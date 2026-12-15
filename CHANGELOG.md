@@ -3,6 +3,34 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1-beta.147] — 2026-12-15
+
+### 📦 Dependencies
+
+| Package | Old | New |
+|---------|-----|-----|
+| Microsoft.Diagnostics.Tracing.TraceEvent | 4.0.0 | 4.0.2 |
+| System.IdentityModel.Tokens.Jwt | 8.23.0 | 8.25.0 |
+
+- Bump Microsoft.Diagnostics.Tracing.TraceEvent from 4.0.0 to 4.0.2 `(645f3d1)` — dependabot[bot]
+- Bump System.IdentityModel.Tokens.Jwt from 8.23.0 to 8.25.0 `(03aaa01)` — dependabot[bot]
+
+## [1.0.1-beta.146] — 2026-12-15
+
+### 📦 Dependencies
+
+| Package | Old | New |
+|---------|-----|-----|
+| Microsoft.NET.Test.Sdk | 18.12.0 | 18.13.0 |
+| xunit.runner.visualstudio | 4.0.1 | 4.0.2 |
+| coverlet.collector | 10.1.0 | 10.1.1 |
+
+- Bump the testing group with 3 updates `(e9d42b6)` — dependabot[bot]
+
+### 📝 Documentation
+
+- add author website link [skip ci] `(189388f)` — Kiarash Minoo
+
 ## [1.0.1-beta.145] — 2026-11-13
 
 ### 🏠 Chores
