@@ -182,14 +182,13 @@ Assert.True(maxVarianceMB < 1024.0, $"Drive usage should be relatively stable wi
 2. Made ProcessMetrics variance checks more lenient
 3. Fixed DriveMetrics byte-to-MB conversion
 4. All new integration tests passing on all frameworks
+5. Fixed the previously failing load tests:
+   - `CpuLoadGenerator` now busy-spins for the target fraction of each interval. The old fixed iteration count produced about 2% load instead of the requested 80%.
+   - CPU, memory, disk, process and combined-load classes share the `SystemLoad` collection, so they no longer run in parallel and skew each other's machine-wide baselines.
+   - Memory tests treat `MemoryMetrics` values as MB (what the client reports), not bytes.
 
 ### Remaining Tasks
-1. **Existing Test Failures** (not created in this session):
-   - `CpuMetricsIntegrationTests.CpuUsage_Should_Increase_Under_Load_And_Return_To_Baseline`
-   - `MemoryMetricsIntegrationTests` (allocation/release tests)
-   - `ComprehensiveSystemMonitorTests` (combined load tests)
-
-2. **Blocked Metrics** (require architecture changes):
+1. **Blocked Metrics** (require architecture changes):
    - Disk speed metrics (need OS-specific performance counters)
    - Network metrics (not exposed in ISystemResourceMonitor API)
    - Hardware metrics (GPU/Battery - platform-specific implementations needed)

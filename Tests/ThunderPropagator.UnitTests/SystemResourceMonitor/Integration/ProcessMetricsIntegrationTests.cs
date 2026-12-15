@@ -13,6 +13,7 @@ namespace ThunderPropagator.UnitTests.SystemResourceMonitor.Integration;
 [Trait("Category", "Integration")]
 [Trait("Category", "ResourceMonitor")]
 [Trait("Metric", "Process")]
+[Collection(SystemLoadCollection.Name)]
 public sealed class ProcessMetricsIntegrationTests : IDisposable
 {
     private readonly ISystemResourceMonitor _monitor;

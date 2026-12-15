@@ -19,6 +19,7 @@ namespace ThunderPropagator.UnitTests.SystemResourceMonitor.Integration;
 [Trait("Category", "Integration")]
 [Trait("Category", "ResourceMonitor")]
 [Trait("Category", "Comprehensive")]
+[Collection(SystemLoadCollection.Name)]
 public class ComprehensiveSystemMonitorTests : IDisposable
 {
     private readonly ITestOutputHelper _output;
@@ -80,9 +81,9 @@ public class ComprehensiveSystemMonitorTests : IDisposable
         _output.WriteLine($"Processes: {metrics.Cpu.Processes}");
 
         _output.WriteLine("\n=== Memory Metrics ===");
-        _output.WriteLine($"Total: {metrics.Memory.Total / (1024.0 * 1024 * 1024):F2} GB");
-        _output.WriteLine($"Used: {metrics.Memory.Used / (1024.0 * 1024 * 1024):F2} GB ({metrics.Memory.UsagePercentage:F2}%)");
-        _output.WriteLine($"Free: {metrics.Memory.Free / (1024.0 * 1024 * 1024):F2} GB");
+        _output.WriteLine($"Total: {metrics.Memory.Total / 1024.0:F2} GB");
+        _output.WriteLine($"Used: {metrics.Memory.Used / 1024.0:F2} GB ({metrics.Memory.UsagePercentage:F2}%)");
+        _output.WriteLine($"Free: {metrics.Memory.Free / 1024.0:F2} GB");
 
         _output.WriteLine("\n=== Drive Metrics ===");
         foreach (var drive in metrics.Drives)
@@ -117,7 +118,7 @@ public class ComprehensiveSystemMonitorTests : IDisposable
         var baselineMemory = baseline.MemoryUsed();
         var baselineThreads = baseline.ThreadCount();
 
-        _output.WriteLine($"Baseline - CPU: {baselineCpu.Avg:F2}%, Memory: {baselineMemory.Avg / (1024 * 1024):F2} MB, Threads: {baselineThreads.Avg:F1}");
+        _output.WriteLine($"Baseline - CPU: {baselineCpu.Avg:F2}%, Memory: {baselineMemory.Avg:F2} MB, Threads: {baselineThreads.Avg:F1}");
 
         // Act - Apply combined load
         _output.WriteLine("\nApplying combined load (CPU + Memory + Disk + Threads)...");
@@ -135,7 +136,7 @@ public class ComprehensiveSystemMonitorTests : IDisposable
         var loadMemory = load.MemoryUsed();
         var loadThreads = load.ThreadCount();
 
-        _output.WriteLine($"Load - CPU: {loadCpu.Avg:F2}%, Memory: {loadMemory.Avg / (1024 * 1024):F2} MB, Threads: {loadThreads.Avg:F1}");
+        _output.WriteLine($"Load - CPU: {loadCpu.Avg:F2}%, Memory: {loadMemory.Avg:F2} MB, Threads: {loadThreads.Avg:F1}");
 
         // Stop load
         await _cpuLoader.StopAsync();

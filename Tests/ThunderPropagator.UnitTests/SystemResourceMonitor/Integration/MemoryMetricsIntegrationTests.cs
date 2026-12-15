@@ -17,6 +17,7 @@ namespace ThunderPropagator.UnitTests.SystemResourceMonitor.Integration;
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("Category", "ResourceMonitor")]
+[Collection(SystemLoadCollection.Name)]
 public class MemoryMetricsIntegrationTests : IDisposable
 {
     private readonly ITestOutputHelper _output;
@@ -56,7 +57,7 @@ public class MemoryMetricsIntegrationTests : IDisposable
         _output.WriteLine("Collecting baseline memory metrics...");
         var baseline = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 2000);
         var (baselineMin, baselineMax, baselineAvg) = baseline.MemoryUsed();
-        var baselineMb = baselineAvg / (1024 * 1024);
+        var baselineMb = baselineAvg;
         _output.WriteLine($"Baseline memory: {baselineMb:F2} MB");
 
         // Act - Allocate memory
@@ -66,7 +67,7 @@ public class MemoryMetricsIntegrationTests : IDisposable
 
         var load = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 2000);
         var (loadMin, loadMax, loadAvg) = load.MemoryUsed();
-        var loadMb = loadAvg / (1024 * 1024);
+        var loadMb = loadAvg;
         _output.WriteLine($"Load memory: {loadMb:F2} MB");
 
         // Assert
@@ -87,7 +88,7 @@ public class MemoryMetricsIntegrationTests : IDisposable
         await Task.Delay(1000);
 
         var beforeRelease = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 1000);
-        var beforeMb = beforeRelease.MemoryUsed().Avg / (1024 * 1024);
+        var beforeMb = beforeRelease.MemoryUsed().Avg;
         _output.WriteLine($"Memory before release: {beforeMb:F2} MB");
 
         // Act - Release
@@ -96,7 +97,7 @@ public class MemoryMetricsIntegrationTests : IDisposable
         await Task.Delay(2000); // Allow GC to run
 
         var afterRelease = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 1000);
-        var afterMb = afterRelease.MemoryUsed().Avg / (1024 * 1024);
+        var afterMb = afterRelease.MemoryUsed().Avg;
         _output.WriteLine($"Memory after release: {afterMb:F2} MB");
 
         // Assert - Memory should decrease (though not necessarily back to original due to GC behavior)
@@ -124,9 +125,9 @@ public class MemoryMetricsIntegrationTests : IDisposable
         Assert.True(metrics.Used <= metrics.Total, "Used memory should not exceed total");
         Assert.Equal(metrics.Total - metrics.Free, metrics.Used);
 
-        var totalGb = metrics.Total / (1024 * 1024 * 1024);
-        var usedGb = metrics.Used / (1024 * 1024 * 1024);
-        var freeGb = metrics.Free / (1024 * 1024 * 1024);
+        var totalGb = metrics.Total / 1024.0;
+        var usedGb = metrics.Used / 1024.0;
+        var freeGb = metrics.Free / 1024.0;
 
         _output.WriteLine($"Total memory: {totalGb:F2} GB");
         _output.WriteLine($"Used memory: {usedGb:F2} GB ({metrics.UsagePercentage:F2}%)");
@@ -156,7 +157,7 @@ public class MemoryMetricsIntegrationTests : IDisposable
         // Baseline
         _output.WriteLine("Collecting baseline...");
         var baseline = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 1000);
-        var baselineMb = baseline.MemoryUsed().Avg / (1024 * 1024);
+        var baselineMb = baseline.MemoryUsed().Avg;
         _output.WriteLine($"Baseline memory: {baselineMb:F2} MB");
 
         // Act - Start memory churn
@@ -165,7 +166,7 @@ public class MemoryMetricsIntegrationTests : IDisposable
         await Task.Delay(3000); // Let churn run
 
         var churn = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 2000);
-        var churnMb = churn.MemoryUsed().Avg / (1024 * 1024);
+        var churnMb = churn.MemoryUsed().Avg;
         _output.WriteLine($"Churn memory: {churnMb:F2} MB");
 
         await _loadGenerator.StopChurnAsync();
@@ -186,7 +187,7 @@ public class MemoryMetricsIntegrationTests : IDisposable
         {
             var sample = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 500);
             samples.Add(sample.MemoryUsed().Avg);
-            _output.WriteLine($"Sample {i + 1}/5: {sample.MemoryUsed().Avg / (1024 * 1024):F2} MB");
+            _output.WriteLine($"Sample {i + 1}/5: {sample.MemoryUsed().Avg:F2} MB");
         }
 
         // Assert - All samples should be valid and non-zero

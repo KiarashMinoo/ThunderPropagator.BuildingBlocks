@@ -17,6 +17,7 @@ namespace ThunderPropagator.UnitTests.SystemResourceMonitor.Integration;
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("Category", "ResourceMonitor")]
+[Collection(SystemLoadCollection.Name)]
 public class CpuMetricsIntegrationTests : IDisposable
 {
     private readonly ITestOutputHelper _output;

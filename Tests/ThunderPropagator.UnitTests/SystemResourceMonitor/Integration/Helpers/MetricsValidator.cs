@@ -35,8 +35,8 @@ public static class MetricsValidator
         MetricsSample load,
         double minIncreaseMB = 10.0)
     {
-        var baselineAvg = baseline.MemoryUsed().Avg / (1024 * 1024); // Convert to MB
-        var loadAvg = load.MemoryUsed().Avg / (1024 * 1024);
+        var baselineAvg = baseline.MemoryUsed().Avg; // Memory metrics are already in MB
+        var loadAvg = load.MemoryUsed().Avg;
 
         var increaseMb = loadAvg - baselineAvg;
 
