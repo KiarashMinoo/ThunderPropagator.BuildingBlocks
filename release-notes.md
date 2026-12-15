@@ -1,9 +1,5 @@
-## [1.0.1-beta.148] — 2026-12-15
+## [1.0.1-beta.149] — 2026-12-15
 
-### 📦 Dependencies
+### ⚙️ CI / Tooling
 
-| Package | Old | New |
-|---------|-----|-----|
-| Ardalis.GuardClauses | 5.0.0 | 6.0.0 |
-
-- Bump Ardalis.GuardClauses from 5.0.0 to 6.0.0 `(ef7dea9)` — dependabot[bot]
+- Pin reusable PR agent workflow `(7af80d6)` — Kiarash Minoo
