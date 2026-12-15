@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace ThunderPropagator.BuildingBlocks.Infrastructure.SystemResourceMonitor.Metrics.Gpu;
 
@@ -76,7 +77,7 @@ internal interface IGpuMetricsProvider
 }
 
 /// <summary>
-/// Windows GPU metrics provider using WMI and command-line tools.
+/// Windows GPU metrics provider using the display adapter registry entries.
 /// </summary>
 internal sealed class WindowsGpuMetricsProvider : IGpuMetricsProvider
 {
@@ -86,7 +87,7 @@ internal sealed class WindowsGpuMetricsProvider : IGpuMetricsProvider
 
         try
         {
-            // Try to detect GPUs using WMIC
+            // Detect installed GPUs from the display adapter registry entries
             var gpuInfo = await TryGetWindowsGpuInfoAsync(cancellationToken).ConfigureAwait(false);
 
             if (gpuInfo == null || gpuInfo.Count == 0)
@@ -137,48 +138,44 @@ internal sealed class WindowsGpuMetricsProvider : IGpuMetricsProvider
         return metrics.ToArray();
     }
 
-    private static async Task<List<string>?> TryGetWindowsGpuInfoAsync(CancellationToken cancellationToken)
+    private static Task<List<string>?> TryGetWindowsGpuInfoAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Display adapters register under the "Display" device setup class. Reading the registry
+        // replaces the wmic win32_VideoController query, since wmic is no longer shipped.
+        if (!OperatingSystem.IsWindows())
+            return Task.FromResult<List<string>?>(null);
+
         try
         {
-            var psi = new ProcessStartInfo
+            using var classKey = Registry.LocalMachine.OpenSubKey(DisplayClassKeyPath);
+            if (classKey == null)
+                return Task.FromResult<List<string>?>(null);
+
+            var gpuNames = new List<string>();
+            foreach (var subKeyName in classKey.GetSubKeyNames())
             {
-                FileName = "wmic",
-                Arguments = "path win32_VideoController get name /format:list",
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
+                // Adapter entries are four-digit instance keys (0000, 0001, ...);
+                // skip "Configuration", "Properties" and similar.
+                if (subKeyName.Length != 4 || !int.TryParse(subKeyName, out _))
+                    continue;
 
-            using var process = Process.Start(psi);
-            if (process == null) return null;
+                using var adapterKey = classKey.OpenSubKey(subKeyName);
+                var name = adapterKey?.GetValue("DriverDesc") as string;
+                if (!string.IsNullOrWhiteSpace(name))
+                    gpuNames.Add(name.Trim());
+            }
 
-            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            var output = await outputTask.ConfigureAwait(false);
-
-            if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(output))
-                return null;
-
-            // Parse GPU names from output
-            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-
-            var gpuNames = (
-                    from line in lines
-                    where line.StartsWith("Name=", StringComparison.OrdinalIgnoreCase)
-                    select line[5..].Trim()
-                    into name
-                    where !string.IsNullOrWhiteSpace(name)
-                    select name)
-                .ToList();
-
-            return gpuNames.Count > 0 ? gpuNames : null;
+            return Task.FromResult<List<string>?>(gpuNames.Count > 0 ? gpuNames : null);
         }
-        catch
+        catch (Exception ex) when (ex is global::System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            return null;
+            return Task.FromResult<List<string>?>(null);
         }
     }
+
+    private const string DisplayClassKeyPath = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 }
 
 /// <summary>

@@ -135,16 +135,42 @@ internal sealed class WindowsCpuTemperatureProvider : ICpuTemperatureProvider
         }
     }
 
+    // Starting PowerShell costs about a second, and the query keeps failing without administrator
+    // rights or thermal sensors. After a failure, skip the query for a while instead of paying
+    // that cost on every collection.
+    private static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(5);
+    private static long _retryAfterTicks;
+
     private static async Task<CpuTemperatureMetrics?> TryWmiTemperatureAsync(CancellationToken cancellationToken)
+    {
+        if (Environment.TickCount64 < Interlocked.Read(ref _retryAfterTicks))
+        {
+            return null;
+        }
+
+        var result = await QueryWmiTemperatureAsync(cancellationToken).ConfigureAwait(false);
+        if (result == null)
+        {
+            Interlocked.Exchange(ref _retryAfterTicks, Environment.TickCount64 + (long)FailureBackoff.TotalMilliseconds);
+        }
+
+        return result;
+    }
+
+    private static async Task<CpuTemperatureMetrics?> QueryWmiTemperatureAsync(CancellationToken cancellationToken)
     {
         try
         {
             // Use WMI to query thermal zone temperatures
             var psi = new ProcessStartInfo
             {
-                FileName = "wmic",
-                Arguments = "path MSAcpi_ThermalZoneTemperature get CurrentTemperature /format:list",
+                // wmic is no longer shipped with current Windows builds, so query the same WMI
+                // class through PowerShell and print it in the key=value form parsed below.
+                FileName = "powershell",
+                Arguments = "-NoProfile -NonInteractive -Command \"Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | ForEach-Object { 'CurrentTemperature=' + $_.CurrentTemperature }\"",
                 RedirectStandardOutput = true,
+                // The query needs administrator rights; keep PowerShell's access-denied text off the console.
+                RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
@@ -155,8 +181,11 @@ internal sealed class WindowsCpuTemperatureProvider : ICpuTemperatureProvider
                 return null;
             }
 
+            // Drain stderr so a full pipe buffer can't block the child process.
+            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
             var output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            await errorTask.ConfigureAwait(false);
 
             if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(output))
             {

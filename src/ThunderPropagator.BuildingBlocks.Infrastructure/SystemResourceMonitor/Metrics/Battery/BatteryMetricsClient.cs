@@ -68,7 +68,7 @@ internal interface IBatteryMetricsProvider
 }
 
 /// <summary>
-/// Windows battery metrics provider using WMI queries.
+/// Windows battery metrics provider using the GetSystemPowerStatus API.
 /// </summary>
 internal sealed class WindowsBatteryMetricsProvider : IBatteryMetricsProvider
 {
@@ -94,133 +94,78 @@ internal sealed class WindowsBatteryMetricsProvider : IBatteryMetricsProvider
         }
     }
 
-    private static async Task<BatteryMetrics> GetWindowsBatteryInfoAsync(CancellationToken cancellationToken)
+    private static Task<BatteryMetrics> GetWindowsBatteryInfoAsync(CancellationToken cancellationToken)
     {
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // GetSystemPowerStatus reads the battery state directly from the OS. It replaces the
+        // wmic Win32_Battery query, since wmic is no longer shipped with current Windows builds.
+        if (!GetSystemPowerStatus(out var power))
         {
-            // Use WMIC to query battery status (available on Windows without additional packages)
-            var psi = new ProcessStartInfo
-            {
-                FileName = "wmic",
-                Arguments = "path Win32_Battery get BatteryStatus,EstimatedChargeRemaining,EstimatedRunTime /format:list",
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            using var process = Process.Start(psi);
-            if (process == null)
-            {
-                return new BatteryMetrics
-                {
-                    BatteryPresent = false,
-                    Status = BatteryStatus.NotPresent,
-                    OnACPower = true,
-                    ErrorMessage = "Could not start wmic process"
-                };
-            }
-
-            // Ensure we can cancel the wait.
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            var output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-
-            if (string.IsNullOrWhiteSpace(output) || !output.Contains("EstimatedChargeRemaining", StringComparison.OrdinalIgnoreCase))
-            {
-                return new BatteryMetrics
-                {
-                    BatteryPresent = false,
-                    Status = BatteryStatus.NotPresent,
-                    OnACPower = true
-                };
-            }
-
-            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            if (lines.Length == 0)
-            {
-                return new BatteryMetrics
-                {
-                    BatteryPresent = false,
-                    Status = BatteryStatus.NotPresent,
-                    OnACPower = true
-                };
-            }
-
-            // Parse list output: key=value pairs
-            int? batteryStatusCode = null;
-            double? chargePercent = null;
-            int? remainingMinutes = null;
-
-            foreach (var line in lines)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var trimmed = line.Trim();
-                if (string.IsNullOrEmpty(trimmed)) continue;
-
-                var parts = trimmed.Split('=', 2);
-                if (parts.Length != 2) continue;
-
-                var key = parts[0].Trim();
-                var value = parts[1].Trim();
-
-                switch (key)
-                {
-                    case "BatteryStatus":
-                        if (int.TryParse(value, out var code))
-                            batteryStatusCode = code;
-                        break;
-                    case "EstimatedChargeRemaining":
-                        if (double.TryParse(value, out var charge))
-                            chargePercent = charge;
-                        break;
-                    case "EstimatedRunTime":
-                        if (int.TryParse(value, out var minutes))
-                            remainingMinutes = minutes;
-                        break;
-                }
-            }
-
-            if (!batteryStatusCode.HasValue && !chargePercent.HasValue)
-            {
-                return new BatteryMetrics
-                {
-                    BatteryPresent = false,
-                    Status = BatteryStatus.NotPresent,
-                    OnACPower = true
-                };
-            }
-
-            var status = batteryStatusCode switch
-            {
-                1 => BatteryStatus.Discharging,
-                2 => BatteryStatus.Charging,
-                3 => BatteryStatus.Full,
-                _ => BatteryStatus.Unknown
-            };
-
-            return new BatteryMetrics
-            {
-                BatteryPresent = true,
-                ChargePercent = chargePercent,
-                Status = status,
-                RemainingTimeMinutes = remainingMinutes,
-                OnACPower = status is BatteryStatus.Charging or BatteryStatus.Full
-            };
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return new BatteryMetrics
+            return Task.FromResult(new BatteryMetrics
             {
                 BatteryPresent = false,
                 Status = BatteryStatus.Unknown,
                 OnACPower = true,
-                ErrorMessage = $"Windows battery detection error: {ex.Message}"
-            };
+                ErrorMessage = $"GetSystemPowerStatus failed (error {Marshal.GetLastWin32Error()})"
+            });
         }
+
+        var onAcPower = power.AcLineStatus != AcLineOffline;
+        var noBattery = (power.BatteryFlag & BatteryFlagNoBattery) != 0;
+        if (noBattery || power.BatteryFlag == BatteryFlagUnknown)
+        {
+            return Task.FromResult(new BatteryMetrics
+            {
+                BatteryPresent = false,
+                Status = noBattery ? BatteryStatus.NotPresent : BatteryStatus.Unknown,
+                OnACPower = true
+            });
+        }
+
+        double? chargePercent = power.BatteryLifePercent <= 100 ? power.BatteryLifePercent : null;
+
+        BatteryStatus status;
+        if ((power.BatteryFlag & BatteryFlagCharging) != 0)
+            status = BatteryStatus.Charging;
+        else if (!onAcPower)
+            status = BatteryStatus.Discharging;
+        else if (chargePercent is >= 100)
+            status = BatteryStatus.Full;
+        else
+            status = BatteryStatus.NotCharging;
+
+        int? remainingMinutes = power.BatteryLifeTime != UnknownLifeTime ? (int)(power.BatteryLifeTime / 60) : null;
+
+        return Task.FromResult(new BatteryMetrics
+        {
+            BatteryPresent = true,
+            ChargePercent = chargePercent,
+            Status = status,
+            RemainingTimeMinutes = remainingMinutes,
+            OnACPower = onAcPower
+        });
+    }
+
+    private const byte AcLineOffline = 0;
+    private const byte BatteryFlagCharging = 8;
+    private const byte BatteryFlagNoBattery = 128;
+    private const byte BatteryFlagUnknown = 255;
+    private const uint UnknownLifeTime = 0xFFFFFFFF;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte AcLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
     }
 }
 
