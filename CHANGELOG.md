@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1-beta.152] — 2026-12-15
+
+### 🧪 Tests
+
+- ThunderPropagator.BuildingBlocks: Fix CPU and memory integration tests `(af35a4f)` — Kiarash Minoo
+
 ## [1.0.1-beta.151] — 2026-12-15
 
 ### 🚀 Features

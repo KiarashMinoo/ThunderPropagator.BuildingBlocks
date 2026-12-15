@@ -1,5 +1,5 @@
-## [1.0.1-beta.151] — 2026-12-15
+## [1.0.1-beta.152] — 2026-12-15
 
-### 🚀 Features
+### 🧪 Tests
 
-- ThunderPropagator.BuildingBlocks: Read Windows memory metrics via GlobalMemoryStatusEx instead of wmic `(6692c82)` — Kiarash Minoo
+- ThunderPropagator.BuildingBlocks: Fix CPU and memory integration tests `(af35a4f)` — Kiarash Minoo
