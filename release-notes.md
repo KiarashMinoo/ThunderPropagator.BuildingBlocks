@@ -1,5 +1,5 @@
-## [1.0.1-beta.152] — 2026-12-15
+## [1.0.1-beta.153] — 2026-12-15
 
-### 🧪 Tests
+### 🚀 Features
 
-- ThunderPropagator.BuildingBlocks: Fix CPU and memory integration tests `(af35a4f)` — Kiarash Minoo
+- ThunderPropagator.BuildingBlocks: Replace wmic in battery, GPU and CPU temperature clients `(de2a43f)` — Kiarash Minoo
