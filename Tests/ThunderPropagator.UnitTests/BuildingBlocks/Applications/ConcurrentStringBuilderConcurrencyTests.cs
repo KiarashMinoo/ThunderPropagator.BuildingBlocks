@@ -8,6 +8,16 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
 #endif
         class ConcurrentStringBuilderConcurrencyTests
     {
+        // Parallel.For does not run its iterations in order, so these tests never assert the order of
+        // the appended numbers. They assert what is deterministic: no append is lost or duplicated
+        // (the same multiset of characters as 0..99 appended once each) and the resulting length.
+        private static readonly string ExpectedCharacters = SortedCharacters(string.Concat(Enumerable.Range(0, 100)));
+
+        private static string SortedCharacters(string value)
+        {
+            return new string(value.OrderBy(c => c).ToArray());
+        }
+
         [Fact]
         public void ConcurrentAppend_CorrectResult()
         {
@@ -17,11 +27,8 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
             // Act
             Parallel.For(0, 100, i => { concurrentStringBuilder.Append(i.ToString()); });
 
-            // Assert — concurrent operations are nondeterministic; ensure result contains expected markers
-            var result = concurrentStringBuilder.ToString();
-            Assert.True(result.Length >= 100);
-            Assert.StartsWith("0", result);
-            Assert.Contains("99", result);
+            // Assert
+            Assert.Equal(ExpectedCharacters, SortedCharacters(concurrentStringBuilder.ToString()));
         }
 
         [Fact]
@@ -29,25 +36,26 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
         {
             // Arrange
             var concurrentStringBuilder = new ConcurrentStringBuilder();
+            using var appendsDone = new ManualResetEventSlim(false);
 
             // Act
             Parallel.Invoke(
-                () => { Parallel.For(0, 100, i => { concurrentStringBuilder.Append(i.ToString()); }); },
                 () =>
                 {
-                    // Wait for the first thread to finish appending
-                    Thread.Sleep(500);
+                    Parallel.For(0, 100, i => { concurrentStringBuilder.Append(i.ToString()); });
+                    appendsDone.Set();
+                },
+                () =>
+                {
+                    // Read while the appends run, then again once they are all done.
+                    Assert.NotNull(concurrentStringBuilder.ToString());
 
-                    // Concurrently read the StringBuilder
-                    var result = concurrentStringBuilder.ToString();
-
-                    // Assert (Ensure the read contains expected markers)
-                    Assert.True(result.Length >= 10);
-                    Assert.Contains("0123456789", result);
+                    Assert.True(appendsDone.Wait(TimeSpan.FromSeconds(30)), "Appends did not finish in time");
+                    Assert.Equal(ExpectedCharacters, SortedCharacters(concurrentStringBuilder.ToString()));
                 });
 
             // Additional Assert (Ensure the append is correct)
-            Assert.Equal("0123456789" + string.Concat(Enumerable.Range(10, 90)), concurrentStringBuilder.ToString());
+            Assert.Equal(ExpectedCharacters, SortedCharacters(concurrentStringBuilder.ToString()));
         }
 
         [Fact]
@@ -55,23 +63,25 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
         {
             // Arrange
             var concurrentStringBuilder = new ConcurrentStringBuilder();
+            using var appendsDone = new ManualResetEventSlim(false);
 
             // Act
             Parallel.Invoke(
-                () => { Parallel.For(0, 100, i => { concurrentStringBuilder.Append(i.ToString()); }); },
                 () =>
                 {
-                    // Wait for the first thread to finish appending
-                    Thread.Sleep(500);
+                    Parallel.For(0, 100, i => { concurrentStringBuilder.Append(i.ToString()); });
+                    appendsDone.Set();
+                },
+                () =>
+                {
+                    Assert.True(appendsDone.Wait(TimeSpan.FromSeconds(30)), "Appends did not finish in time");
 
-                    // Concurrently remove a portion of the StringBuilder
+                    // Remove a portion of the StringBuilder once all appends are in
                     concurrentStringBuilder.Remove(10, 90);
                 });
 
-            // Assert (Ensure the result is correct — final output may vary under concurrent remove)
-            var final = concurrentStringBuilder.ToString();
-            Assert.StartsWith("0123456789", final);
-            Assert.True(final.Length >= 10);
+            // Assert - 0..99 append 190 characters in total, and 90 of them were removed
+            Assert.Equal(100, concurrentStringBuilder.ToString().Length);
         }
     }
 }
