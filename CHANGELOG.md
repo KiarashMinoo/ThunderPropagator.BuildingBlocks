@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1-beta.148] — 2026-12-15
+
+### 📦 Dependencies
+
+| Package | Old | New |
+|---------|-----|-----|
+| Ardalis.GuardClauses | 5.0.0 | 6.0.0 |
+
+- Bump Ardalis.GuardClauses from 5.0.0 to 6.0.0 `(ef7dea9)` — dependabot[bot]
+
 ## [1.0.1-beta.147] — 2026-12-15
 
 ### 📦 Dependencies
