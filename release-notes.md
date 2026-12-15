@@ -1,5 +1,5 @@
-## [1.0.1-beta.153] — 2026-12-15
+## [1.0.1-beta.154] — 2026-12-15
 
-### 🚀 Features
+### 🧪 Tests
 
-- ThunderPropagator.BuildingBlocks: Replace wmic in battery, GPU and CPU temperature clients `(de2a43f)` — Kiarash Minoo
+- ThunderPropagator.BuildingBlocks: Make timer and correlation id tests deterministic `(1d270c5)` — Kiarash Minoo
