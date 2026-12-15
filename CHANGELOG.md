@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1-beta.151] — 2026-12-15
+
+### 🚀 Features
+
+- ThunderPropagator.BuildingBlocks: Read Windows memory metrics via GlobalMemoryStatusEx instead of wmic `(6692c82)` — Kiarash Minoo
+
 ## [1.0.1-beta.150] — 2026-12-15
 
 ### 🐛 Bug Fixes

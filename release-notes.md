@@ -1,5 +1,5 @@
-## [1.0.1-beta.150] — 2026-12-15
+## [1.0.1-beta.151] — 2026-12-15
 
-### 🐛 Bug Fixes
+### 🚀 Features
 
-- ThunderPropagator.BuildingBlocks: Pin vulnerable transitive packages and fix arch test message `(05727f8)` — Kiarash Minoo
+- ThunderPropagator.BuildingBlocks: Read Windows memory metrics via GlobalMemoryStatusEx instead of wmic `(6692c82)` — Kiarash Minoo
