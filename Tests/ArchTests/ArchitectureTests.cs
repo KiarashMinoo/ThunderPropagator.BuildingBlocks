@@ -12,7 +12,7 @@ namespace ArchTests
                 .That().ResideInNamespace("ThunderPropagator.BuildingBlocks.Application")
                 .ShouldNot().HaveDependencyOn("ThunderPropagator.BuildingBlocks.Infrastructure").GetResult();
 
-            Assert.True(result.IsSuccessful, string.Join("\n", result.FailingTypeNames));
+            Assert.True(result.IsSuccessful, string.Join("\n", result.FailingTypeNames ?? Array.Empty<string>()));
         }
     }
 }
