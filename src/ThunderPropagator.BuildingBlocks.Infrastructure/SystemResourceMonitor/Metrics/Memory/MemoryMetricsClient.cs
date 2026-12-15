@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace ThunderPropagator.BuildingBlocks.Infrastructure.SystemResourceMonitor.Metrics.Memory;
@@ -16,44 +15,39 @@ internal sealed class MemoryMetricsClient : IMemoryMetricsClient
 
     private static bool IsUnix() => RuntimeInformation.IsOSPlatform(OSPlatform.OSX) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
 
-    private static async Task<MemoryMetrics> GetWindowsMetricsAsync(CancellationToken cancellationToken)
+    private static Task<MemoryMetrics> GetWindowsMetricsAsync(CancellationToken cancellationToken)
     {
-        var info = new ProcessStartInfo
-        {
-            FileName = "wmic",
-            Arguments = "OS get FreePhysicalMemory,TotalVisibleMemorySize /Value",
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
+        cancellationToken.ThrowIfCancellationRequested();
 
-        using var process = Process.Start(info);
-        if (process == null)
-            return new MemoryMetrics(0, 0);
+        // GlobalMemoryStatusEx reads the same counters WMI exposed, without spawning
+        // an external process (wmic is removed from current Windows 11 builds).
+        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        if (!GlobalMemoryStatusEx(ref status))
+            return Task.FromResult(new MemoryMetrics(0, 0));
 
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        var output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        const double bytesPerMb = 1024.0 * 1024.0;
+        return Task.FromResult(new MemoryMetrics(
+            Math.Round(status.TotalPhys / bytesPerMb, 0),
+            Math.Round(status.AvailPhys / bytesPerMb, 0)
+        ));
+    }
 
-        long freeKb = 0, totalKb = 0;
-        foreach (var line in output.Split('\n'))
-        {
-            var trimmed = line.Trim();
-            var sep = trimmed.IndexOf('=');
-            if (sep < 0) continue;
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
 
-            var key = trimmed[..sep].Trim();
-            var valueStr = trimmed[(sep + 1)..].Trim();
-
-            if (key.Equals("FreePhysicalMemory", StringComparison.OrdinalIgnoreCase) && long.TryParse(valueStr, out var free))
-                freeKb = free;
-            else if (key.Equals("TotalVisibleMemorySize", StringComparison.OrdinalIgnoreCase) && long.TryParse(valueStr, out var total))
-                totalKb = total;
-        }
-
-        return new MemoryMetrics(
-            Math.Round(totalKb / 1024.0, 0),
-            Math.Round(freeKb / 1024.0, 0)
-        );
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatusEx
+    {
+        public uint Length;
+        public uint MemoryLoad;
+        public ulong TotalPhys;
+        public ulong AvailPhys;
+        public ulong TotalPageFile;
+        public ulong AvailPageFile;
+        public ulong TotalVirtual;
+        public ulong AvailVirtual;
+        public ulong AvailExtendedVirtual;
     }
 
     private static async Task<MemoryMetrics> GetUnixMetricsAsync(CancellationToken cancellationToken)
