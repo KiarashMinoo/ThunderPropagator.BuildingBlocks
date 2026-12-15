@@ -14,7 +14,7 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
             var count = 0;
             using var timer = DispatcherTimer.Run(() => { count++; return true; }, TimeSpan.FromMilliseconds(20));
 
-            await Task.Delay(120);
+            await WaitUntilAsync(() => count >= 3);
 
             Assert.True(count >= 3);
         }
@@ -40,7 +40,8 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
             var count = 0;
             using var timer = DispatcherTimer.Run(() => { count++; return count < 2; }, TimeSpan.FromMilliseconds(20));
 
-            await Task.Delay(200);
+            await WaitUntilAsync(() => count >= 2);
+            await SettleAsync();
 
             Assert.Equal(2, count);
         }
@@ -67,7 +68,8 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
             var received = new List<int>();
             using var timer = DispatcherTimer.Run<int>(state => { received.Add(state); return received.Count < 3; }, TimeSpan.FromMilliseconds(20), 42);
 
-            await Task.Delay(200);
+            await WaitUntilAsync(() => received.Count >= 3);
+            await SettleAsync();
 
             Assert.All(received, v => Assert.Equal(42, v));
             Assert.Equal(3, received.Count);
@@ -84,7 +86,7 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
                 return true;
             }, TimeSpan.FromMilliseconds(20));
 
-            await Task.Delay(120);
+            await WaitUntilAsync(() => count >= 3);
 
             Assert.True(count >= 3);
         }
@@ -100,7 +102,8 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
                 return count < 2;
             }, TimeSpan.FromMilliseconds(20));
 
-            await Task.Delay(200);
+            await WaitUntilAsync(() => count >= 2);
+            await SettleAsync();
 
             Assert.Equal(2, count);
         }
@@ -137,10 +140,28 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications
                 return received.Count < 3;
             }, TimeSpan.FromMilliseconds(20), 99);
 
-            await Task.Delay(200);
+            await WaitUntilAsync(() => received.Count >= 3);
+            await SettleAsync();
 
             Assert.All(received, v => Assert.Equal(99, v));
             Assert.Equal(3, received.Count);
+        }
+
+        // Timer tests wait on the condition instead of a fixed delay, so a busy thread pool or
+        // coarse timer resolution can't make them flaky. The timeout only bounds a real failure.
+        private static async Task WaitUntilAsync(Func<bool> condition)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!condition() && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(10);
+            }
+        }
+
+        // Gives a timer that should have stopped a few intervals to (wrongly) fire again.
+        private static Task SettleAsync()
+        {
+            return Task.Delay(100);
         }
     }
 }

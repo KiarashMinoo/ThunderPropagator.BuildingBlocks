@@ -48,7 +48,14 @@ namespace ThunderPropagator.UnitTests.BuildingBlocks.Applications.CorrelationId
             var correlationId2 = input.GenerateCorrelationId();
 
             // Assert
-            Assert.Equal(correlationId1, correlationId2);
+            // The id starts with the current Unix time in milliseconds, so two calls can straddle
+            // a tick. Compare the hash and type segments that follow the timestamp.
+            Assert.Equal(WithoutTimestamp(correlationId1), WithoutTimestamp(correlationId2));
+        }
+
+        private static string WithoutTimestamp(string correlationId)
+        {
+            return correlationId[(correlationId.IndexOf('-') + 1)..];
         }
 
         private class TestClass
