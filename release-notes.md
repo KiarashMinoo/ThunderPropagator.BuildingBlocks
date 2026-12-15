@@ -1,5 +1,5 @@
-## [1.0.1-beta.149] — 2026-12-15
+## [1.0.1-beta.150] — 2026-12-15
 
-### ⚙️ CI / Tooling
+### 🐛 Bug Fixes
 
-- Pin reusable PR agent workflow `(7af80d6)` — Kiarash Minoo
+- ThunderPropagator.BuildingBlocks: Pin vulnerable transitive packages and fix arch test message `(05727f8)` — Kiarash Minoo

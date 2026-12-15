@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1-beta.150] — 2026-12-15
+
+### 🐛 Bug Fixes
+
+- ThunderPropagator.BuildingBlocks: Pin vulnerable transitive packages and fix arch test message `(05727f8)` — Kiarash Minoo
+
 ## [1.0.1-beta.149] — 2026-12-15
 
 ### ⚙️ CI / Tooling
