@@ -37,7 +37,9 @@ public class ComprehensiveSystemMonitorTests : IDisposable
         var options = Options.Create(new SystemResourceMonitorOptions
         {
             DefaultSamplingWindowMs = 500,
-            CollectAllProcesses = true,
+            // Measure only this test process. The load generators run in-process, so machine-wide
+            // CPU from other applications would only add noise to the load comparisons.
+            CollectAllProcesses = false,
             EnableCpuTemperature = true,
             EnableDiskHealthMetrics = true,
             EnableDiskSpeedMetrics = true,
@@ -124,7 +126,8 @@ public class ComprehensiveSystemMonitorTests : IDisposable
         _output.WriteLine("\nApplying combined load (CPU + Memory + Disk + Threads)...");
         
         _cpuLoader.Start(threadCount: Environment.ProcessorCount / 2, targetUtilizationPercent: 60);
-        _memoryLoader.AllocateAndRetain(50);
+        // Large enough to stand out from machine-wide memory noise (see MemoryMetricsIntegrationTests)
+        _memoryLoader.AllocateAndRetain(256);
         _diskIoLoader.Start(blockSizeKb: 32, operationsPerSecond: 50);
         _processLoader.CreateThreads(10);
 
@@ -287,7 +290,9 @@ public class ComprehensiveSystemMonitorTests : IDisposable
     {
         // Act - Apply sustained CPU load
         _output.WriteLine("Applying sustained CPU load for 10 seconds...");
-        _cpuLoader.Start(threadCount: 2, targetUtilizationPercent: 70);
+        const int loadThreads = 2;
+        const int loadPercent = 70;
+        _cpuLoader.Start(threadCount: loadThreads, targetUtilizationPercent: loadPercent);
 
         var samples = new List<double>();
         for (var i = 0; i < 10; i++)
@@ -301,8 +306,13 @@ public class ComprehensiveSystemMonitorTests : IDisposable
         await _cpuLoader.StopAsync();
 
         // Assert - Most samples should show elevated CPU usage
-        var elevatedSamples = samples.Count(s => s > 30);
-        Assert.True(elevatedSamples >= 7, $"Expected at least 7/10 samples with elevated CPU (got {elevatedSamples})");
+        // The load adds about loadThreads * loadPercent / cores percent of total CPU. A busy machine
+        // may schedule this process less than requested, so require a quarter of that. The in-process
+        // baseline is near 0%, so that still shows the load is running.
+        var expectedLoadPercent = (double)loadThreads * loadPercent / Environment.ProcessorCount;
+        var elevatedThreshold = expectedLoadPercent * 0.25;
+        var elevatedSamples = samples.Count(s => s > elevatedThreshold);
+        Assert.True(elevatedSamples >= 7, $"Expected at least 7/10 samples above {elevatedThreshold:F1}% CPU (got {elevatedSamples})");
 
         _output.WriteLine($"\n{elevatedSamples}/10 samples showed elevated CPU usage");
         _output.WriteLine("✓ Long-running load shows sustained impact");

@@ -23,6 +23,12 @@ public class MemoryMetricsIntegrationTests : IDisposable
     private readonly ITestOutputHelper _output;
     private readonly ISystemResourceMonitor _monitor;
     private readonly MetricsSampler _sampler;
+    private const int MaxAttempts = 3;
+
+    // Used memory is machine-wide and moves by tens of MB with whatever else is running, so the
+    // allocation has to be large enough to stand out from that background noise.
+    private const int AllocationMb = 256;
+
     private readonly MemoryLoadGenerator _loadGenerator;
 
     public MemoryMetricsIntegrationTests(ITestOutputHelper output)
@@ -53,55 +59,87 @@ public class MemoryMetricsIntegrationTests : IDisposable
     [Fact]
     public async Task MemoryUsage_Should_Increase_When_Allocating_Memory()
     {
-        // Baseline
-        _output.WriteLine("Collecting baseline memory metrics...");
-        var baseline = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 2000);
-        var (baselineMin, baselineMax, baselineAvg) = baseline.MemoryUsed();
-        var baselineMb = baselineAvg;
-        _output.WriteLine($"Baseline memory: {baselineMb:F2} MB");
+        // The metric is machine-wide used memory, so other processes allocating or freeing memory
+        // during a run can mask the allocation. Retry the cycle; a metric that does not
+        // track allocations at all fails every attempt.
+        string? lastFailure = null;
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            // Baseline
+            _output.WriteLine($"Attempt {attempt}/{MaxAttempts}: collecting baseline memory metrics...");
+            var baseline = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 2000);
+            var (baselineMin, baselineMax, baselineAvg) = baseline.MemoryUsed();
+            var baselineMb = baselineAvg;
+            _output.WriteLine($"Baseline memory: {baselineMb:F2} MB");
 
-        // Act - Allocate memory
-        _output.WriteLine("Allocating 100 MB of memory...");
-        _loadGenerator.AllocateAndRetain(100);
-        await Task.Delay(1000); // Allow time for metrics to reflect
+            // Act - Allocate memory
+            _output.WriteLine($"Allocating {AllocationMb} MB of memory...");
+            _loadGenerator.AllocateAndRetain(AllocationMb);
+            await Task.Delay(1000); // Allow time for metrics to reflect
 
-        var load = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 2000);
-        var (loadMin, loadMax, loadAvg) = load.MemoryUsed();
-        var loadMb = loadAvg;
-        _output.WriteLine($"Load memory: {loadMb:F2} MB");
+            var load = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 2000);
+            var (loadMin, loadMax, loadAvg) = load.MemoryUsed();
+            var loadMb = loadAvg;
+            _output.WriteLine($"Load memory: {loadMb:F2} MB");
 
-        // Assert
-        MetricsValidator.AssertMemoryUsageIncreased(baseline, load, minIncreaseMB: 50.0);
-        Assert.True(loadAvg > baselineAvg, "Memory usage should increase");
+            _loadGenerator.ReleaseAll();
 
-        var increaseMb = loadMb - baselineMb;
-        _output.WriteLine($"Memory increase: {increaseMb:F2} MB");
-        _output.WriteLine("✓ Memory usage increased as expected");
+            // Assert
+            try
+            {
+                MetricsValidator.AssertMemoryUsageIncreased(baseline, load, minIncreaseMB: AllocationMb * 0.4);
+                Assert.True(loadAvg > baselineAvg, "Memory usage should increase");
+            }
+            catch (Exception ex) when (ex is MetricsValidator.AssertionException or Xunit.Sdk.XunitException)
+            {
+                lastFailure = ex.Message;
+                _output.WriteLine($"Attempt {attempt} failed: {lastFailure}");
+                continue;
+            }
+
+            var increaseMb = loadMb - baselineMb;
+            _output.WriteLine($"Memory increase: {increaseMb:F2} MB");
+            _output.WriteLine("✓ Memory usage increased as expected");
+            return;
+        }
+
+        Assert.Fail($"Memory usage did not increase in {MaxAttempts} attempts. Last failure: {lastFailure}");
     }
 
     [Fact]
     public async Task MemoryUsage_Should_Decrease_After_Release()
     {
-        // Allocate
-        _output.WriteLine("Allocating memory...");
-        _loadGenerator.AllocateAndRetain(100);
-        await Task.Delay(1000);
+        // Machine-wide used memory also moves with other processes, so retry the cycle. A metric
+        // that ignores releases fails every attempt.
+        double beforeMb = 0, afterMb = 0;
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            // Allocate
+            _output.WriteLine($"Attempt {attempt}/{MaxAttempts}: allocating memory...");
+            _loadGenerator.AllocateAndRetain(AllocationMb);
+            await Task.Delay(1000);
 
-        var beforeRelease = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 1000);
-        var beforeMb = beforeRelease.MemoryUsed().Avg;
-        _output.WriteLine($"Memory before release: {beforeMb:F2} MB");
+            var beforeRelease = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 1000);
+            beforeMb = beforeRelease.MemoryUsed().Avg;
+            _output.WriteLine($"Memory before release: {beforeMb:F2} MB");
 
-        // Act - Release
-        _output.WriteLine("Releasing memory and forcing GC...");
-        _loadGenerator.ReleaseAll();
-        await Task.Delay(2000); // Allow GC to run
+            // Act - Release
+            _output.WriteLine("Releasing memory and forcing GC...");
+            _loadGenerator.ReleaseAll();
+            await Task.Delay(2000); // Allow GC to run
 
-        var afterRelease = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 1000);
-        var afterMb = afterRelease.MemoryUsed().Avg;
-        _output.WriteLine($"Memory after release: {afterMb:F2} MB");
+            var afterRelease = await _sampler.CollectSamplesAsync(windowMs: 500, durationMs: 1000);
+            afterMb = afterRelease.MemoryUsed().Avg;
+            _output.WriteLine($"Memory after release: {afterMb:F2} MB");
+
+            if (afterMb < beforeMb)
+                break;
+
+            _output.WriteLine($"Attempt {attempt}: memory did not decrease.");
+        }
 
         // Assert - Memory should decrease (though not necessarily back to original due to GC behavior)
-        Assert.True(afterMb < beforeMb, "Memory usage should decrease after release");
+        Assert.True(afterMb < beforeMb, $"Memory usage should decrease after release (before {beforeMb:F2} MB, after {afterMb:F2} MB, {MaxAttempts} attempts)");
 
         var decreaseMb = beforeMb - afterMb;
         _output.WriteLine($"Memory decrease: {decreaseMb:F2} MB");

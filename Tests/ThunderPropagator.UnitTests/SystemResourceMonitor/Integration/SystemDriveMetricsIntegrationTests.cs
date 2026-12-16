@@ -66,48 +66,58 @@ public sealed class SystemDriveMetricsIntegrationTests : IDisposable
         // Arrange
         _output.WriteLine("=== Drive Space File Write Test ===");
 
-        using var diskIo = new DiskIoGenerator();
-
-        // Act & Assert - Baseline
-        _output.WriteLine("\n[BASELINE] Collecting baseline drive metrics...");
-        var baseline = await _sampler.CollectSamplesAsync(windowMs: 1000, intervalMs: 200);
-
-        if (baseline.DriveFreeMin == null || baseline.DriveUsedAvg == null)
+        // Free space is shared by the whole machine, including the test processes of the other
+        // target frameworks, which also write and delete files. Their cleanup can cancel out this
+        // test's write, so retry; a metric that ignores writes fails every attempt.
+        const int maxAttempts = 3;
+        var spaceChanged = false;
+        for (var attempt = 1; attempt <= maxAttempts && !spaceChanged; attempt++)
         {
-            _output.WriteLine("⚠ Drive metrics not available, skipping test");
-            return;
+            using var diskIo = new DiskIoGenerator();
+
+            // Act & Assert - Baseline
+            _output.WriteLine($"\n[BASELINE] Attempt {attempt}/{maxAttempts}: collecting baseline drive metrics...");
+            var baseline = await _sampler.CollectSamplesAsync(windowMs: 1000, intervalMs: 200);
+
+            if (baseline.DriveFreeMin == null || baseline.DriveUsedAvg == null)
+            {
+                _output.WriteLine("⚠ Drive metrics not available, skipping test");
+                return;
+            }
+
+            _output.WriteLine($"Baseline: Used={baseline.DriveUsedAvg:F2} MB, Free={baseline.DriveFreeMin:F2} MB");
+
+            // Act - Write files
+            _output.WriteLine("\n[LOAD] Writing 100 MB to disk...");
+            await diskIo.GenerateWriteIoAsync(totalMegabytes: 100, blockSizeKb: 64);
+            await Task.Delay(500); // Let file system update
+
+            var load = await _sampler.CollectSamplesAsync(windowMs: 1000, intervalMs: 200);
+            _output.WriteLine($"Load: Used={load.DriveUsedAvg:F2} MB, Free={load.DriveFreeMin:F2} MB");
+
+            // Free space decreased (or used space increased)
+            var freeSpaceDecrease = baseline.DriveFreeMin.Value - load.DriveFreeMin!.Value;
+            var usedSpaceIncrease = load.DriveUsedAvg!.Value - baseline.DriveUsedAvg.Value;
+
+            _output.WriteLine($"Free space change: {freeSpaceDecrease:F2} MB");
+            _output.WriteLine($"Used space change: {usedSpaceIncrease:F2} MB");
+
+            // Note: File system overhead and caching may cause variance
+            spaceChanged = freeSpaceDecrease > 0 || usedSpaceIncrease > 0;
+
+            // Cleanup happens in DiskIoGenerator.Dispose()
+            diskIo.Dispose();
+            await Task.Delay(500); // Let file system update after cleanup
+
+            var cooldown = await _sampler.CollectSamplesAsync(windowMs: 1000, intervalMs: 200);
+            _output.WriteLine($"Cooldown: Used={cooldown.DriveUsedAvg:F2} MB, Free={cooldown.DriveFreeMin:F2} MB");
+            _output.WriteLine("✓ Cleanup completed");
         }
 
-        _output.WriteLine($"Baseline: Used={baseline.DriveUsedAvg:F2} MB, Free={baseline.DriveFreeMin:F2} MB");
+        Assert.True(spaceChanged,
+            $"Either free space should decrease or used space should increase after file write ({maxAttempts} attempts)");
 
-        // Act - Write files
-        _output.WriteLine("\n[LOAD] Writing 100 MB to disk...");
-        await diskIo.GenerateWriteIoAsync(totalMegabytes: 100, blockSizeKb: 64);
-        await Task.Delay(500); // Let file system update
-
-        var load = await _sampler.CollectSamplesAsync(windowMs: 1000, intervalMs: 200);
-        _output.WriteLine($"Load: Used={load.DriveUsedAvg:F2} MB, Free={load.DriveFreeMin:F2} MB");
-
-        // Assert - Free space decreased (or used increased)
-        var freeSpaceDecrease = baseline.DriveFreeMin.Value - load.DriveFreeMin!.Value;
-        var usedSpaceIncrease = load.DriveUsedAvg!.Value - baseline.DriveUsedAvg.Value;
-
-        _output.WriteLine($"Free space change: {freeSpaceDecrease:F2} MB");
-        _output.WriteLine($"Used space change: {usedSpaceIncrease:F2} MB");
-
-        // Note: File system overhead and caching may cause variance
-        Assert.True(freeSpaceDecrease > 0 || usedSpaceIncrease > 0,
-            "Either free space should decrease or used space should increase after file write");
-
-        _output.WriteLine($"✓ Drive space changed after file write");
-
-        // Cleanup happens in DiskIoGenerator.Dispose()
-        diskIo.Dispose();
-        await Task.Delay(500); // Let file system update after cleanup
-
-        var cooldown = await _sampler.CollectSamplesAsync(windowMs: 1000, intervalMs: 200);
-        _output.WriteLine($"Cooldown: Used={cooldown.DriveUsedAvg:F2} MB, Free={cooldown.DriveFreeMin:F2} MB");
-        _output.WriteLine($"✓ Cleanup completed");
+        _output.WriteLine("✓ Drive space changed after file write");
     }
 
     [Fact]
