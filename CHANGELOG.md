@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1-beta.155] — 2027-01-02
+
+### 📝 Documentation
+
+- ThunderPropagator.BuildingBlocks: Add GitHub and test working rules `(6aa98e8)` — Kiarash Minoo
+
+### 🧪 Tests
+
+- ThunderPropagator.BuildingBlocks: Make ConcurrentStringBuilder tests order-independent `(22d1b47)` — Kiarash Minoo
+- ThunderPropagator.BuildingBlocks: Reduce noise in CPU, memory and drive load tests `(bee1922)` — Kiarash Minoo
+
 ## [1.0.1-beta.154] — 2026-12-15
 
 ### 🧪 Tests
