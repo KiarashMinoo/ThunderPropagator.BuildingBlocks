@@ -2,12 +2,17 @@
 
 <!-- Humans: keep this file lean — layer-specific implementation patterns live in .claude/rules/, not here. -->
 
+## Working Rules
+
+- **GitHub** — remote `https://github.com/KiarashMinoo/ThunderPropagator.BuildingBlocks`, default branch `develop`; don't look these up again. After a change or push, don't check GitHub for Actions, CI, workflow or check status. The maintainer watches it and will send any error. Check only when asked, and never report CI as passed without checking.
+- **Tests** — run only the tests for the part you changed and the parts it affects, using the test project or `--filter`. Run the full suite only when asked. Include the architecture tests when types, namespaces or project references change. Report which tests ran.
+
 ## Commands
 
 ```powershell
 dotnet restore
 dotnet build -c Release
-dotnet test -c Release
+dotnet test -c Release   # full suite: only when asked
 dotnet test --filter "FullyQualifiedName~<Name>"
 dotnet pack -c Release -o artifacts/pkg
 dotnet run -c Release --filter "*Benchmark*"   # benchmarks, from the unit-test project
