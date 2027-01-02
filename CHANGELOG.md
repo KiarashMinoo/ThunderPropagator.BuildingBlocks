@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1-beta.154] — 2026-12-15
+
+### 🧪 Tests
+
+- ThunderPropagator.BuildingBlocks: Make timer and correlation id tests deterministic `(1d270c5)` — Kiarash Minoo
+
 ## [1.0.1-beta.153] — 2026-12-15
 
 ### 🚀 Features
